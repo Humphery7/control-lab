@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Autonomous Navigation Control Lab</title>
+<meta name="claude:search" content="An interactive 3D control engineering laboratory. A kinematic-bicycle autonomous car follows a closed track while you switch between PID, Pure Pursuit, Stanley, LQR, MPC and Adaptive PID controllers, tune parameters live, watch error metrics and charts, and read the maths. Similar to a control systems teaching simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef2f6;--pn:#fff;--ln:#d3dce6;--tx:#16202a;--mu:#586a7d;--ac:#0b6fa8;--ok:#1e8f4a;--wa:#b86a00;--er:#c62f2f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1117;--pn:#151c25;--ln:#273341;--tx:#d9e2ec;--mu:#8a9bad;--ac:#56c1f5;--ok:#6fdc8c;--wa:#ffb74d;--er:#ff6b6b}}
+:root[data-theme="dark"]{--bg:#0c1117;--pn:#151c25;--ln:#273341;--tx:#d9e2ec;--mu:#8a9bad;--ac:#56c1f5;--ok:#6fdc8c;--wa:#ffb74d;--er:#ff6b6b}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{grid-column:1/4;display:flex;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--ln);background:var(--pn)}
+header b{font-size:15px;letter-spacing:.2px;margin-right:auto}header span{color:var(--mu)}
+aside{width:330px;overflow-y:auto;background:var(--pn);border-right:1px solid var(--ln);padding:6px 10px}
+#R{width:400px;border-right:0;border-left:1px solid var(--ln)}aside.hide{display:none}
+main{position:relative;min-width:0;min-height:0}#cv{width:100%;height:100%;display:block;background:#0f1620}
+.ov{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.lg{position:absolute;left:10px;bottom:10px;background:#0f1620cc;color:#cfd8e3;padding:6px 9px;border-radius:5px;font-size:11px}
+.lg i{display:inline-block;width:14px;height:3px;margin:0 4px 2px 8px}
+button,select{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:4px;padding:4px 9px;cursor:pointer}
+button:hover{border-color:var(--ac)}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+details{border-bottom:1px solid var(--ln);padding:5px 0}summary{cursor:pointer;font-weight:600;padding:3px 0}
+.r{display:grid;grid-template-columns:1fr 90px 62px;gap:6px;align-items:center;margin:3px 0}.r span{color:var(--mu);font-size:12px}
+input[type=number]{width:62px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:3px;padding:2px 4px}
+input[type=range]{width:100%}.btns{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+table{width:100%;border-collapse:collapse}td{padding:2px 4px;border-bottom:1px solid var(--ln)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+canvas.ch{width:100%;height:120px;display:block;margin:4px 0}
+.b{position:relative;height:16px;background:var(--bg);border:1px solid var(--ln);margin:3px 0}.b i{position:absolute;top:0;bottom:0}.b em{position:absolute;left:4px;top:0;font-style:normal;font-size:11px;line-height:15px}
+.ed p{margin:4px 0}.ed code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--ac)}
+.xb{display:block;width:100%;text-align:left;margin:3px 0}#xp{color:var(--mu);margin-top:6px}
+@media (max-width:900px){body{height:auto}#app{display:block;height:auto}aside,#R{width:auto;border:0}main{height:55vh}}
+</style></head><body>
+<div id="app">
+<header><b>Autonomous Navigation Control Lab</b><span>kinematic bicycle · RK4 · 50 Hz</span><button id="tl">Controls</button><button id="tr">Analysis</button></header>
+<aside id="L">
+<details open><summary>Controller</summary>
+<select id="cs" aria-label="Controller"></select>
+<p class="mono" id="ct" style="color:var(--mu)"></p>
+<div id="pp"></div><div class="btns"><button id="rd">Reset to defaults</button></div></details>
+<details open><summary>Simulation</summary>
+<div class="btns"><button class="p" id="pa">Pause</button><button id="rs">Reset</button><button id="di">Disturb (2 m push)</button><button id="rp">Replay</button></div>
+<div class="r"><span>Time scale</span><select id="sp"><option>1</option><option>2</option><option>4</option></select><span></span></div>
+<div id="gp"></div>
+<label><input type="checkbox" id="ff" checked> Curvature feedforward (δ = atan(Lκ))</label><br>
+<label><input type="checkbox" id="aw" checked> PID anti-windup (clamp integral)</label>
+<p style="color:var(--mu)">Longitudinal control (all cases): PI speed controller tracking min(target, curvature-limited speed). Lateral control: the selected steering law. Sensor noise acts on the cross-track measurement.</p></details>
+<details open><summary>Live signals</summary><div id="lv"></div></details>
+<details><summary>Guided experiments</summary><div id="xl"></div><div id="xp">Pick an experiment: it sets the controller, parameters and track, then resets.</div></details>
+</aside>
+<main><canvas id="cv"></canvas>
+<div class="ov"><select id="cm" aria-label="Camera"><option value="chase">Third person</option><option value="top">Top-down</option><option value="free">Free (drag, wheel)</option></select></div>
+<div class="lg"><i style="background:#6fdc8c"></i>desired path<i style="background:#ffb74d"></i>actual trail<i style="background:#ff6b6b"></i>cross-track error<i style="background:#e040fb"></i>MPC prediction<i style="background:#fff"></i>lookahead</div></main>
+<aside id="R">
+<details open><summary>Performance metrics</summary><table id="mt"></table><details><summary>How they are computed</summary><div class="ed" id="mh"></div></details></details>
+<details open><summary>Live graphs</summary><div id="chs"></div></details>
+<details open><summary>Learn: selected controller</summary><div class="ed" id="ed"></div></details>
+<details><summary>Learn: vehicle model</summary><div class="ed" id="vm"></div></details>
+</aside></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),cl=(v,a,b)=>Math.min(b,Math.max(a,v)),rn=()=>{let s=0;for(let i=0;i<6;i++)s+=Math.random();return(s-3)*1.414},f=(x,n=2)=>x.toFixed(n);
+const L=2.7,DM=0.55,DT=0.02;
+const GD={v:8,noise:0,curv:1,ff:true,aw:true},G={...GD,sp:1};
+const GP=[['v','Target speed (m/s)',3,14,.5],['noise','Cross-track noise σ (m)',0,.4,.01],['curv','Road curviness',.4,1.6,.05]];
+const D={
+pid:{n:'PID',p:[['kp','Kp (rad/m)',0,1,.01,.12],['ki','Ki (rad/m·s)',0,.2,.001,.004],['kd','Kd (rad·s/m)',0,1,.01,.15]]},
+pp:{n:'Pure Pursuit',p:[['ld','Lookahead Ld (m)',1,25,.5,7]]},
+st:{n:'Stanley',p:[['k','Cross-track gain k',0,5,.05,1.2],['ks','Softening ks (m/s)',.1,5,.1,1]]},
+lqr:{n:'LQR',p:[['q1','Q11 cross-track weight',.01,20,.01,1],['q2','Q22 heading weight',.01,20,.01,1],['r','R steering weight',.01,20,.01,1]]},
+mpc:{n:'MPC',p:[['N','Prediction horizon N (0.1 s steps)',3,40,1,20],['Nc','Control horizon Nc',1,15,1,8],['q1','Q cross-track',.01,20,.01,2],['q2','Q heading',.01,20,.01,1],['r','R steering',.001,5,.001,.05],['rd','R-delta steering change',0,10,.01,.5]]},
+ap:{n:'Adaptive PID',p:[['kp0','Nominal Kp',0,1,.01,.12],['ki','Ki',0,.2,.001,.004],['g','Adaptation rate γ',0,.5,.005,.08],['kmin','Kp min',0,1,.01,.05],['kmax','Kp max',0,2,.01,.6],['z','Damping target ζ',.3,1.5,.05,.8]]}};
+const prm={};const defs=()=>{for(const c in D){prm[c]={};D[c].p.forEach(a=>prm[c][a[0]]=a[5])}};defs();
+let cur='pid',mode='run',cm='chase';
+
+/* ---------- track ---------- */
+const NP=1200;let PX=[],PY=[],PH=[],KA=[],DSM=1,road,pline;
+function buildTrack(){PX=[];PY=[];for(let i=0;i<NP;i++){const t=i/NP*2*Math.PI,r=55+G.curv*(14*Math.cos(2*t)+7*Math.sin(3*t));PX.push(r*Math.cos(t));PY.push(r*Math.sin(t))}
+let len=0;for(let i=0;i<NP;i++){const a=(i+1)%NP,b=(i+NP-1)%NP;PH[i]=Math.atan2(PY[a]-PY[b],PX[a]-PX[b]);len+=Math.hypot(PX[a]-PX[i],PY[a]-PY[i])}
+DSM=len/NP;for(let i=0;i<NP;i++)KA[i]=wrap(PH[(i+3)%NP]-PH[(i+NP-3)%NP])/(6*DSM);
+if(road){const p=road.geometry.attributes.position.array,q=pline.geometry.attributes.position.array;for(let i=0;i<NP;i++){const s=Math.sin(PH[i]),c=Math.cos(PH[i]);p.set([PX[i]-3.2*s,.02,-(PY[i]+3.2*c),PX[i]+3.2*s,.02,-(PY[i]-3.2*c)],i*6);q.set([PX[i],.06,-PY[i]],i*3)}road.geometry.attributes.position.needsUpdate=true;pline.geometry.attributes.position.needsUpdate=true}}
+buildTrack();
+
+/* ---------- vehicle (kinematic bicycle; swap the model entry for a dynamic one later) ---------- */
+const Models={kinematic:(s,a,dc)=>[s[3]*Math.cos(s[2]),s[3]*Math.sin(s[2]),s[3]*Math.tan(s[4])/L,a,cl((dc-s[4])/.1,-.8,.8)]};
+let model='kinematic',X,S,idx=0,ER=0,EP=0,t=0,M,RE,ev,SI=0,INFO={},VR=8,AC=0,YR=0,rec=[],ri=0,DC=0,tc=0,K=0;
+function rk4(s,a,dc){const F=Models[model],add=(u,k,h)=>u.map((x,i)=>x+k[i]*h),k1=F(s,a,dc),k2=F(add(s,k1,DT/2),a,dc),k3=F(add(s,k2,DT/2),a,dc),k4=F(add(s,k3,DT),a,dc);return s.map((x,i)=>x+DT/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]))}
+function near(g){let b=1e9,bi=idx;const n=g?NP:121;for(let o=0;o<n;o++){const i=g?o:(idx-60+o+NP)%NP,d=(PX[i]-X[0])**2+(PY[i]-X[1])**2;if(d<b){b=d;bi=i}}idx=bi;const h=PH[idx];ER=-(X[0]-PX[idx])*Math.sin(h)+(X[1]-PY[idx])*Math.cos(h);EP=wrap(X[2]-h)}
+function event(){near(true);ev={e0:ER,t0:t,t90:null,t10:null,last:t,opp:0}}
+function reset(){const h=PH[0];X=[PX[0]-2*Math.sin(h),PY[0]+2*Math.cos(h),h,3,0];S={I:0,ep:2,df:0,kp:prm.ap.kp0,U:[],pred:[],lp:null};SI=0;t=0;idx=0;rec=[];tc=0;
+M={n:0,sa:0,ss:0,pk:0,d2:0,tv:0,dp:0};RE=[];BUF={};CH.forEach(c=>c[2].forEach(s=>BUF[s[0]]=[]));BUF.t=[];event();if(trail)trail.geometry.setDrawRange(0,0)}
+
+/* ---------- controllers (lateral) ---------- */
+const ff=m=>G.ff?Math.atan(L*m.k):0;
+function pidc(m,kp,ki,kd){S.I+=m.e*DT;const mx=ki>1e-6?.3/ki:0;if(G.aw)S.I=cl(S.I,-mx,mx);const de=(m.e-S.ep)/DT;S.ep=m.e;S.df+=.5*(de-S.df);const P=-kp*m.e,I=-ki*S.I,Dd=-kd*S.df,F=ff(m);return{d:P+I+Dd+F,P,I,D:Dd,F}}
+function dlqr(v,q1,q2,r){const h=.1,a=[[1,h*v],[0,1]],b=[0,h*v/L];let P=[[q1,0],[0,q2]],BPA=[0,0],s=1;
+for(let it=0;it<500;it++){const PB=[P[0][0]*b[0]+P[0][1]*b[1],P[1][0]*b[0]+P[1][1]*b[1]];s=r+b[0]*PB[0]+b[1]*PB[1];
+const PA=[[0,0],[0,0]];for(let i=0;i<2;i++)for(let j=0;j<2;j++)PA[i][j]=P[i][0]*a[0][j]+P[i][1]*a[1][j];
+BPA=[b[0]*PA[0][0]+b[1]*PA[1][0],b[0]*PA[0][1]+b[1]*PA[1][1]];
+const APB=[a[0][0]*PB[0]+a[1][0]*PB[1],a[0][1]*PB[0]+a[1][1]*PB[1]],N=[[0,0],[0,0]];
+for(let i=0;i<2;i++)for(let j=0;j<2;j++){N[i][j]=(i==j?(i?q2:q1):0)+a[0][i]*PA[0][j]+a[1][i]*PA[1][j]-APB[i]*BPA[j]/s}P=N}
+return[BPA[0]/s,BPA[1]/s]}
+const LC=new Map();
+function mpcSolve(m,p){const N=Math.round(p.N),Nc=Math.min(Math.round(p.Nc),N),h=.1,v=Math.max(m.v,1);
+const kp=[],ix=[];for(let k=0;k<N;k++){const i=(m.idx+Math.round(v*k*h/DSM))%NP;ix.push(i);kp.push(KA[i])}
+const sim=u=>{let e=m.e,y=m.epsi;const E=[],Y=[];for(let k=0;k<N;k++){const uk=u[Math.min(k,Nc-1)];e+=h*v*y;y+=h*v/L*uk-h*v*kp[k];E.push(e);Y.push(y)}return[E,Y]};
+const z=new Array(Nc).fill(0),[Fe,Fy]=sim(z),Ge=[],Gy=[];
+for(let j=0;j<Nc;j++){const u=z.slice();u[j]=1;const[E,Y]=sim(u);Ge.push(E.map((x,k)=>x-Fe[k]));Gy.push(Y.map((x,k)=>x-Fy[k]))}
+const H=[],g=[];for(let i=0;i<Nc;i++){H.push(new Array(Nc).fill(0));let gi=0;for(let k=0;k<N;k++)gi+=2*(p.q1*Fe[k]*Ge[i][k]+p.q2*Fy[k]*Gy[i][k]);g.push(gi)}
+for(let i=0;i<Nc;i++){for(let j=0;j<Nc;j++){let s=0;for(let k=0;k<N;k++)s+=p.q1*Ge[i][k]*Ge[j][k]+p.q2*Gy[i][k]*Gy[j][k];H[i][j]=2*s}H[i][i]+=2*p.r+2*p.rd*(i<Nc-1?2:1);if(i<Nc-1){H[i][i+1]-=2*p.rd;H[i+1][i]-=2*p.rd}}
+g[0]-=2*p.rd*X[4];
+let u=S.U.length==Nc?S.U.slice():new Array(Nc).fill(X[4]);
+for(let it=0;it<40;it++)for(let i=0;i<Nc;i++){let gi=g[i];for(let j=0;j<Nc;j++)gi+=H[i][j]*u[j];u[i]=cl(u[i]-gi/H[i][i],-DM,DM)}
+S.U=u;const[E,Y]=sim(u);let J=0;for(let k=0;k<N;k++)J+=p.q1*E[k]**2+p.q2*Y[k]**2;
+S.pred=E.map((e,k)=>{const i=ix[k];return[PX[i]-e*Math.sin(PH[i]),PY[i]+e*Math.cos(PH[i])]});
+return{d:u[0],J,sat:Math.abs(u[0])>=DM-1e-6,N,Nc}}
+const ctl={
+pid:(m,p)=>pidc(m,p.kp,p.ki,p.kd),
+pp:(m,p)=>{const ti=(idx+Math.max(1,Math.round(p.ld/DSM)))%NP,tx=PX[ti],ty=PY[ti],al=wrap(Math.atan2(ty-X[1],tx-X[0])-X[2]);S.lp=[tx,ty];return{d:Math.atan(2*L*Math.sin(al)/p.ld),al}},
+st:(m,p)=>{const a=-m.epsi,b=-Math.atan(p.k*m.e/(p.ks+m.v)),F=ff(m);return{d:a+b+F,a,b,F}},
+lqr:(m,p)=>{const vq=Math.max(1,Math.round(m.v*2)/2),key=[vq,p.q1,p.q2,p.r].join('|');let Kg=LC.get(key);if(!Kg){if(LC.size>300)LC.clear();Kg=dlqr(vq,p.q1,p.q2,p.r);LC.set(key,Kg)}const F=ff(m);return{d:-(Kg[0]*m.e+Kg[1]*m.epsi)+F,K:Kg,F}},
+mpc:(m,p)=>mpcSolve(m,p),
+ap:(m,p)=>{const a=Math.abs(m.e);S.kp=cl(S.kp+(p.g*(a-.2)+.2*(p.kp0-S.kp))*DT,p.kmin,p.kmax);const kd=2*p.z*Math.sqrt(S.kp*L)/Math.max(m.v,2);return{...pidc(m,S.kp,p.ki,kd),kp:S.kp,kdv:kd}}};
+
+/* ---------- step ---------- */
+function step(){near(false);let mx=0;for(let j=0;j<45;j++)mx=Math.max(mx,Math.abs(KA[(idx+j)%NP]));
+VR=Math.max(3,Math.min(G.v,Math.sqrt(3/Math.max(mx,.01))));
+const m={e:ER+G.noise*rn(),epsi:EP,k:KA[idx],idx,v:X[3]};
+INFO=ctl[cur](m,prm[cur]);const dc=cl(INFO.d,-DM,DM);DC=dc;
+SI=cl(SI+(VR-X[3])*DT,-6,6);AC=cl(2*(VR-X[3])+.4*SI,-4,3);
+X=rk4(X,AC,dc);X[3]=Math.max(0,X[3]);X[4]=cl(X[4],-DM,DM);YR=X[3]*Math.tan(X[4])/L;t+=DT;
+const e=ER,a=Math.abs(e);M.n++;M.sa+=a;M.ss+=e*e;M.pk=Math.max(M.pk,a);M.d2+=X[4]**2;M.tv+=Math.abs(X[4]-M.dp);M.dp=X[4];
+RE.push(e);if(RE.length>1000)RE.shift();
+const E0=Math.abs(ev.e0),s=Math.sign(ev.e0)||1;if(ev.t90==null&&a<=.9*E0)ev.t90=t;if(ev.t10==null&&a<=.1*E0)ev.t10=t;if(a>.05*E0)ev.last=t;ev.opp=Math.max(ev.opp,-s*e);
+if(M.n%5==0){const B=BUF;B.t.push(t);B.psp.push(X[2]-EP);B.th.push(X[2]);B.epsi.push(EP);B.dc.push(dc);B.d.push(X[4]);B.vr.push(VR);B.v.push(X[3]);B.e.push(e);if(B.t.length>300)for(const k in B)B[k].shift()}
+if(M.n%2==0)rec.push([X[0],X[1],X[2],X[4]])}
+
+/* ---------- UI ---------- */
+const rows=(l,st,sc)=>l.map(([k,n,a,b,s])=>`<div class="r"><span>${n}</span><input type="range" data-k="${k}" data-s="${sc}" min="${a}" max="${b}" step="${s}" value="${st[k]}"><input type="number" data-k="${k}" data-s="${sc}" min="${a}" max="${b}" step="${s}" value="${st[k]}"></div>`).join('');
+function ui(){$('#pp').innerHTML=rows(D[cur].p,prm[cur],'c');$('#gp').innerHTML=rows(GP,G,'g');$('#cs').value=cur;$('#ct').textContent=cur=='pid'||cur=='ap'?'lateral: δ = −(Kp·e + Ki·∫e + Kd·ė)':cur=='pp'?'lateral: δ = atan(2L·sinα / Ld)':cur=='st'?'lateral: δ = −ψe − atan(k·e/(ks+v))':cur=='lqr'?'lateral: δ = −K·[e, ψe]ᵀ':'lateral: min Σ xᵀQx + uᵀRu, |δ| ≤ 0.55';$('#ed').innerHTML=EDU[cur];$('#ff').checked=G.ff;$('#aw').checked=G.aw;$('#sp').value=G.sp}
+$('#cs').innerHTML=Object.keys(D).map(k=>`<option value="${k}">${D[k].n}</option>`).join('');
+$('#cs').onchange=e=>{cur=e.target.value;ui();reset()};
+document.addEventListener('input',e=>{const el=e.target,k=el.dataset.k;if(!k)return;const v=parseFloat(el.value);if(isNaN(v))return;(el.dataset.s=='g'?G:prm[cur])[k]=v;el.parentNode.querySelectorAll('input').forEach(i=>{if(i!==el)i.value=v});if(k=='curv'){buildTrack();near(true)}});
+$('#rd').onclick=()=>{const c=cur;prm[c]={};D[c].p.forEach(a=>prm[c][a[0]]=a[5]);ui()};
+$('#ff').onchange=e=>G.ff=e.target.checked;$('#aw').onchange=e=>G.aw=e.target.checked;$('#sp').onchange=e=>G.sp=+e.target.value;
+$('#pa').onclick=()=>{mode=mode=='run'?'pause':'run';$('#pa').textContent=mode=='run'?'Pause':'Resume'};
+$('#rs').onclick=()=>{mode='run';$('#pa').textContent='Pause';reset()};
+$('#di').onclick=()=>{const h=PH[idx];X[0]-=2*Math.sin(h);X[1]+=2*Math.cos(h);S.I=0;event()};
+$('#rp').onclick=()=>{if(rec.length){mode='replay';ri=0;$('#pa').textContent='Resume'}};
+$('#cm').onchange=e=>cm=e.target.value;$('#tl').onclick=()=>$('#L').classList.toggle('hide');$('#tr').onclick=()=>$('#R').classList.toggle('hide');
+const XP=[['PID: Kp too high','pid',{kp:.9,ki:0,kd:0},{},'Objective: see what excess proportional gain does. The lateral plant behaves like a double integrator (e″ = v²δ/L), so P-only has no damping: e oscillates and may grow. Watch the stability indicator, then raise Kd to restore damping.'],
+['PID: integral windup','pid',{kp:.12,ki:.15,kd:.15},{aw:false,v:12,curv:1.5},'Objective: windup. Steering saturates in tight bends while the integrator keeps accumulating, which later causes overshoot. Press Disturb, compare overshoot and RMSE with anti-windup on and off.'],
+['PID: derivative noise','pid',{kp:.12,ki:0,kd:.8},{noise:.15},'Objective: noise amplification. Differentiation scales noise by 1/dt, so steering chatters and control effort rises. Lower Kd or the noise and compare the steering graph.'],
+['Sharp turns at speed','st',{},{v:12,curv:1.6},'Objective: compare controllers on the same track and speed. Switch the controller (the sim resets each time) and compare peak error and RMSE after a lap.'],
+['MPC short horizon','mpc',{N:4,Nc:3},{v:10,curv:1.5},'Objective: effect of horizon. With N = 4 (0.4 s) MPC cannot anticipate bends. Raise N to 25 and compare peak error and RMSE.'],
+['Pure Pursuit lookahead','pp',{ld:2},{v:10},'Objective: lookahead trade-off. Ld = 2 m is twitchy and oscillates; Ld = 20 m is smooth but cuts corners. Find a compromise using RMSE and peak error.']];
+$('#xl').innerHTML=XP.map((x,i)=>`<button class="xb" data-x="${i}">${x[0]}</button>`).join('');
+$('#xl').onclick=e=>{const i=e.target.dataset.x;if(i==null)return;const x=XP[i];cur=x[1];defs();Object.assign(prm[cur],x[2]);Object.assign(G,GD,x[3]);buildTrack();ui();mode='run';$('#pa').textContent='Pause';reset();$('#xp').textContent=x[4]};
+
+/* ---------- metrics + readout + charts ---------- */
+const MT=[['Rise time (90→10 % of step)','Time for |e| to fall from 90% to 10% of the initial/disturbance offset. Shorter = faster response.'],['Settling time (5 % band)','Time until |e| stays within 5% of the step size. Shorter = quicker recovery.'],['Overshoot','Peak error on the opposite side of the path as a % of the step. Indicates under-damping.'],['Steady-state error','Mean |e| over the last 3 s. Non-zero means persistent bias.'],['Peak error','Largest |e| since reset: worst-case deviation.'],['MAE','Mean |e| since reset: typical deviation.'],['RMSE','√mean(e²) since reset: penalises large errors.'],['Cross-track error e','Signed lateral distance to the path (+ left).'],['Heading error ψe','Vehicle heading minus path heading.'],['Control effort (RMS δ)','RMS steering angle: energy and wear.'],['Steering activity','Total variation of δ, ∑|Δδ|: chatter and actuator wear.'],['Oscillation (e sign changes, 10 s)','Zero crossings of e beyond a ±0.05 m deadband.'],['Stability indicator','Diverging if recent peak error doubles; oscillatory if many sign changes; else stable.']];
+$('#mh').innerHTML=MT.map(m=>`<p><b>${m[0]}.</b> ${m[1]}</p>`).join('');
+function metrics(){const n=M.n||1,R=RE,rec3=R.slice(-150),ss=rec3.reduce((a,b)=>a+Math.abs(b),0)/(rec3.length||1);
+let cr=0,sg=0;R.slice(-500).forEach(e=>{if(Math.abs(e)>.05){const s=Math.sign(e);if(sg&&s!=sg)cr++;sg=s}});
+const pa=Math.max(0,...R.slice(-150).map(Math.abs)),pb=Math.max(0,...R.slice(-300,-150).map(Math.abs));
+const st=R.length>=300&&pa>2*pb&&pa>1.5?'Diverging':cr>=6?'Oscillatory':'Stable';
+const E0=Math.abs(ev.e0),rise=ev.t90!=null&&ev.t10!=null?f(ev.t10-ev.t90)+' s':'…',settled=Math.abs(ER)<=.05*E0&&t-ev.last>2;
+const v=[rise,settled?f(ev.last-ev.t0)+' s':'…',f(ev.opp/E0*100,1)+' %',f(ss,3)+' m',f(M.pk)+' m',f(M.sa/n,3)+' m',f(Math.sqrt(M.ss/n),3)+' m',f(ER,3)+' m',f(EP,3)+' rad',f(Math.sqrt(M.d2/n),3)+' rad',f(M.tv,1)+' rad',cr,st];
+$('#mt').innerHTML=MT.map((m,i)=>`<tr title="${m[1]}"><td>${m[0]}</td><td${i==12&&st!='Stable'?' style="color:var(--er)"':''}>${v[i]}</td></tr>`).join('')}
+const bar=(n,v,mx,c)=>{const w=Math.min(50,Math.abs(v)/mx*50);return`<div class="b"><i style="left:${v>=0?50:50-w}%;width:${w}%;background:${c}"></i><em>${n} ${f(v,3)}</em></div>`};
+function readout(){const o=INFO;let h=`<div class="mono">e ${f(ER,3)} m · ψe ${f(EP,3)} rad · v ${f(X[3],1)}/${f(VR,1)} m/s<br>δ ${f(X[4],3)} rad · yaw rate ${f(YR,3)} rad/s · a ${f(AC,2)} m/s²</div>`;
+if(cur=='pid'||cur=='ap')h+=bar('P',o.P||0,.5,'var(--ac)')+bar('I',o.I||0,.5,'var(--ok)')+bar('D',o.D||0,.5,'var(--wa)')+bar('feedforward',o.F||0,.5,'var(--mu)')+(cur=='ap'?`<div class="mono">adapted Kp ${f(o.kp||0,3)}, Kd ${f(o.kdv||0,3)}</div>`:'');
+else if(cur=='pp')h+=`<div class="mono">α = ${f(o.al||0,3)} rad, Ld = ${prm.pp.ld} m<br>δ = atan(2·${L}·sin α / Ld)</div>`;
+else if(cur=='st')h+=bar('heading term',o.a||0,.5,'var(--ac)')+bar('cross-track term',o.b||0,.5,'var(--wa)')+bar('feedforward',o.F||0,.5,'var(--mu)');
+else if(cur=='lqr'&&o.K)h+=`<div class="mono">K = [${f(o.K[0],3)}, ${f(o.K[1],3)}]<br>−K₁e = ${f(-o.K[0]*ER,3)}, −K₂ψe = ${f(-o.K[1]*EP,3)}, ff = ${f(o.F,3)}</div>`;
+else if(cur=='mpc')h+=`<div class="mono">horizon ${o.N} steps (${f(o.N*.1,1)} s), Nc ${o.Nc}<br>predicted cost ${f(o.J||0,2)}<br>constraint |δ|≤${DM}: ${o.sat?'<b style="color:var(--er)">ACTIVE</b>':'inactive'}</div>`;
+$('#lv').innerHTML=h}
+const CH=[['c1','Desired vs actual heading (rad)',[['psp','#6fdc8c'],['th','#56c1f5']]],['c2','Heading error ψe (rad)',[['epsi','#ffb74d']]],['c3','Steering: command vs actual (rad)',[['dc','#ff6b6b'],['d','#56c1f5']]],['c4','Speed: reference vs actual (m/s)',[['vr','#6fdc8c'],['v','#56c1f5']]],['c5','Cross-track error e (m)',[['e','#ffb74d']]]];let BUF={};
+$('#chs').innerHTML=CH.map(c=>`<canvas class="ch" id="${c[0]}"></canvas>`).join('');
+function draw(c){const cv=$('#'+c[0]),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);const cs=getComputedStyle(document.body),mu=cs.getPropertyValue('--mu'),ln=cs.getPropertyValue('--ln');
+let lo=1e9,hi=-1e9;c[2].forEach(s=>BUF[s[0]].forEach(v=>{lo=Math.min(lo,v);hi=Math.max(hi,v)}));if(!(hi>lo)){lo-=.5;hi+=.5}const pd=(hi-lo)*.1;lo-=pd;hi+=pd;
+g.strokeStyle=ln;g.fillStyle=mu;g.font='11px system-ui';for(let i=0;i<=3;i++){const y=14+(h-20)*i/3;g.beginPath();g.moveTo(34,y);g.lineTo(w,y);g.stroke();g.fillText((hi-(hi-lo)*i/3).toFixed(2),0,y+4)}
+if(lo<0&&hi>0){const y=14+(h-20)*hi/(hi-lo);g.strokeStyle=mu;g.beginPath();g.moveTo(34,y);g.lineTo(w,y);g.stroke()}
+c[2].forEach(s=>{const a=BUF[s[0]];g.strokeStyle=s[1];g.lineWidth=1.6;g.beginPath();a.forEach((v,i)=>{const x=34+(w-34)*i/299,y=14+(h-20)*(hi-v)/(hi-lo);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()});g.fillStyle=cs.getPropertyValue('--tx');g.fillText(c[1],38,10)}
+
+/* ---------- 3D ---------- */
+const cv=$('#cv'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true}),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,.5,1000);sc.background=new THREE.Color(0x0f1620);
+sc.add(new THREE.AmbientLight(0xffffff,.8));const dl=new THREE.DirectionalLight(0xffffff,.6);dl.position.set(40,80,30);sc.add(dl);
+const gr=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshBasicMaterial({color:0x141d28}));gr.rotation.x=-Math.PI/2;sc.add(gr);sc.add(new THREE.GridHelper(500,100,0x2a3a4c,0x1c2835));
+{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(NP*6),3));const ix=[];for(let i=0;i<NP;i++){const a=i*2,b=((i+1)%NP)*2;ix.push(a,a+1,b,a+1,b+1,b)}g.setIndex(ix);road=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x2c3846,side:THREE.DoubleSide}));sc.add(road);
+const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(NP*3),3));pline=new THREE.LineLoop(pg,new THREE.LineBasicMaterial({color:0x6fdc8c}));sc.add(pline)}
+buildTrack();
+const ln=(n,c)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:c}));l.frustumCulled=false;sc.add(l);return l};
+const trail=ln(5000,0xffb74d),errL=ln(2,0xff6b6b),lkL=ln(2,0xffffff),prL=ln(41,0xe040fb);
+const dot=new THREE.Mesh(new THREE.SphereGeometry(.7),new THREE.MeshBasicMaterial({color:0xffffff}));sc.add(dot);
+const car=new THREE.Group(),mat=c=>new THREE.MeshLambertMaterial({color:c});
+const body=new THREE.Mesh(new THREE.BoxGeometry(4.2,.7,1.8),mat(0x2f9fe0));body.position.set(1.35,.65,0);car.add(body);const cab=new THREE.Mesh(new THREE.BoxGeometry(2,.55,1.5),mat(0xdfe9f2));cab.position.set(1.2,1.2,0);car.add(cab);
+const wg=new THREE.CylinderGeometry(.38,.38,.3,16),fw=[];[[0,.85],[0,-.85],[L,.85],[L,-.85]].forEach(([x,z],i)=>{const w=new THREE.Mesh(wg,mat(0x111111));w.rotation.x=Math.PI/2;if(i>1){const p=new THREE.Group();p.position.set(x,.38,z);p.add(w);car.add(p);fw.push(p)}else{w.position.set(x,.38,z);car.add(w)}});sc.add(car);
+let fa=.8,fe=.6,fd=40,drag=false;cv.onpointerdown=e=>{drag=true;cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>drag=false;
+cv.onpointermove=e=>{if(drag&&cm=='free'){fa-=e.movementX*.01;fe=cl(fe+e.movementY*.01,.05,1.5)}};cv.onwheel=e=>{if(cm=='free'){fd=cl(fd*(1+e.deltaY*.001),8,200);e.preventDefault()}};
+const setL=(l,pts)=>{const a=l.geometry.attributes.position.array;pts.forEach((p,i)=>a.set([p[0],.3,-p[1]],i*3));l.geometry.attributes.position.needsUpdate=true;l.geometry.setDrawRange(0,pts.length)};
+function draw3(){const p=mode=='replay'&&rec[ri]?rec[ri]:[X[0],X[1],X[2],X[4]];car.position.set(p[0],0,-p[1]);car.rotation.y=p[2];fw.forEach(w=>w.rotation.y=p[3]);
+const px=p[0],pz=-p[1];
+if(mode!='replay'){if(M.n%3==0){const a=trail.geometry.attributes.position.array;if(tc>=5000){a.copyWithin(0,1500);tc-=500}a.set([X[0],.25,-X[1]],tc*3);tc++;trail.geometry.attributes.position.needsUpdate=true;trail.geometry.setDrawRange(0,tc)}
+setL(errL,[[X[0],X[1]],[PX[idx],PY[idx]]]);dot.position.set(PX[idx],.3,-PY[idx]);
+if(cur=='pp'&&S.lp){setL(lkL,[[X[0],X[1]],S.lp])}else lkL.geometry.setDrawRange(0,0);
+if(cur=='mpc'&&S.pred.length)setL(prL,[[X[0],X[1]],...S.pred]);else prL.geometry.setDrawRange(0,0)}
+cam.up.set(0,cm=='top'?0:1,cm=='top'?-1:0);
+if(cm=='top'){cam.position.set(px,80,pz+.01)}else if(cm=='chase'){cam.position.lerp(new THREE.Vector3(px-Math.cos(p[2])*14,6.5,pz+Math.sin(p[2])*14),.12)}else cam.position.set(px+fd*Math.cos(fe)*Math.cos(fa),fd*Math.sin(fe),pz+fd*Math.cos(fe)*Math.sin(fa));
+cam.lookAt(cm=='chase'?px+Math.cos(p[2])*6:px,0,cm=='chase'?pz-Math.sin(p[2])*6:pz);
+const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=w*devicePixelRatio){R.setPixelRatio(devicePixelRatio);R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}R.render(sc,cam)}
+
+/* ---------- education ---------- */
+const EDU={
+pid:`<p><b>Problem.</b> Drive the lateral offset e to zero with no vehicle model.</p><p><b>How.</b> Steer in proportion to the error, to its accumulated sum, and to its rate of change.</p><p class="mono">δ = −(Kp·e + Ki·∫e dt + Kd·de/dt)</p><p><b>Variables.</b> e: signed distance to the path (m, + left); δ: steering angle (rad). Near the path e″ ≈ v²δ/L, a double integrator.</p><p><b>Parameters.</b> Kp is the stiffness: too high and e oscillates, since a double integrator has no natural damping. Kd adds damping but amplifies measurement noise. Ki removes constant bias but winds up when steering saturates.</p><p><b>Strengths.</b> Simple, no model, easy to tune. <b>Weaknesses.</b> Ignores heading and geometry, gains depend on speed, lags in bends unless feedforward is used.</p><p><b>Choose it</b> for a quick baseline or when the plant is poorly known.</p>`,
+pp:`<p><b>Problem.</b> Follow a path using only geometry.</p><p><b>How.</b> Pick the path point one lookahead distance Ld ahead and steer along the circular arc that reaches it.</p><p class="mono">δ = atan(2L·sin α / Ld)</p><p><b>Variables.</b> L: wheelbase; α: angle between the vehicle heading and the line to the target point; Ld: lookahead (m).</p><p><b>Parameter.</b> Small Ld: agile but oscillatory. Large Ld: smooth but cuts corners.</p><p><b>Strengths.</b> Robust, intuitive, one parameter. <b>Weaknesses.</b> Cuts corners, no error-driven correction, steady-state offset on curves.</p><p><b>Choose it</b> for low-compute robust path following at modest speed.</p>`,
+st:`<p><b>Problem.</b> Combine heading alignment and cross-track correction in one law.</p><p class="mono">δ = −ψe − atan(k·e / (ks + v))</p><p><b>Variables.</b> ψe: heading error; e: cross-track error; k: gain; ks: softening term for low speed. (The original uses the front axle; this lab measures at the rear axle.)</p><p><b>Parameters.</b> Larger k pulls toward the path harder; dividing by speed makes the correction angle shrink as v grows.</p><p><b>Strengths.</b> Convergence proven for the kinematic model, good at speed. <b>Weaknesses.</b> Needs feedforward in tight bends, sensitive to heading noise, no constraints.</p><p><b>Choose it</b> for mid-speed tracking with accurate pose estimates.</p>`,
+lqr:`<p><b>Problem.</b> Find the best steering gains for several errors at once.</p><p><b>State.</b> x = [e, ψe]ᵀ with ė = v·ψe and ψ̇e = (v/L)·δ − v·κ (κ: path curvature, handled by feedforward).</p><p class="mono">minimise Σ xᵀQx + uᵀRu ⇒ δ = −K·x</p><p>K comes from the discrete Riccati equation, solved by iteration and rescheduled with speed (h = 0.1 s).</p><p><b>Parameters.</b> Large Q: aggressive error removal. Large R: gentle steering. Only the ratio matters.</p><p><b>Strengths.</b> Optimal, systematic, multi-state. <b>Weaknesses.</b> Linear model, no actuator limits, needs the model.</p><p><b>Choose it</b> when you have a decent model and want a principled trade-off.</p>`,
+mpc:`<p><b>Problem.</b> Plan steering over a future window while respecting limits.</p><p><b>How.</b> Using the same error model as LQR plus the curvature ahead, predict e and ψe over N steps (0.1 s each), then solve a box-constrained quadratic programme (coordinate descent) and apply only the first input.</p><p class="mono">min Σ q₁e² + q₂ψe² + r·δ² + rΔ(Δδ)², |δ| ≤ 0.55</p><p><b>Parameters.</b> N sets foresight; Nc is the number of free inputs (the rest are held); Q/R/RΔ trade accuracy against effort and smoothness. The magenta line shows the prediction.</p><p><b>Strengths.</b> Constraints and preview. <b>Weaknesses.</b> More computation, accuracy depends on the model and tuning.</p><p><b>Choose it</b> when limits matter or the path ahead is known.</p>`,
+ap:`<p><b>Problem.</b> One fixed PID suits one operating condition only.</p><p><b>How.</b> Kp grows while |e| is above 0.2 m and relaxes toward its nominal value otherwise, within [Kmin, Kmax]. Kd is rescheduled from the double-integrator plant: Kd = 2ζ√(Kp·L)/v.</p><p class="mono">dKp/dt = γ(|e| − 0.2) + 0.2(Kp0 − Kp)</p><p><b>Parameters.</b> γ: adaptation speed; limits keep gains safe; ζ: target damping.</p><p><b>Strengths.</b> Copes with speed changes and large errors. <b>Weaknesses.</b> Heuristic (no stability proof here); fast adaptation can chatter.</p><p><b>Choose it</b> when conditions vary and a model-based design is impractical.</p>`};
+$('#vm').innerHTML=`<p><b>Kinematic bicycle.</b> ẋ = v·cosθ, ẏ = v·sinθ, θ̇ = (v/L)·tanδ, v̇ = a, with L = 2.7 m. The steering actuator is a rate-limited first-order lag (τ = 0.1 s, 0.8 rad/s). Integration: RK4 at a fixed 0.02 s step. The origin of the car is the rear axle.</p><p><b>Assumptions.</b> Wheels roll without slip; no tyre forces; lateral acceleration small (roughly below 0.4 g, low to moderate speed).</p><p><b>Limits.</b> No understeer, body slip or load transfer, so it flatters controllers at high speed. A dynamic bicycle model (lateral velocity, yaw rate, tyre forces Fy = C·α) can be registered in the <span class="mono">Models</span> table with the same state-update signature.</p>`;
+
+ui();reset();
+let last=performance.now(),acc=0,tm=0;
+(function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+if(mode=='run'){acc+=dt*G.sp;let n=0;while(acc>=DT&&n++<12){step();acc-=DT}}
+else if(mode=='replay'){ri+=G.sp;if(ri>=rec.length){mode='pause';ri=0}}
+if(now-tm>100){tm=now;metrics();readout();CH.forEach(draw)}
+draw3();requestAnimationFrame(loop)})(last);
+</script></body></html>
